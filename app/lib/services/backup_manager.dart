@@ -52,9 +52,22 @@ List<BackupEntry> listForTargets(List<String> targets) {
   return entries;
 }
 
-/// Restores [entry]: backs up the current target first (so the restore is
-/// reversible), then copies the backup over the live file and rotates.
+/// Restores [entry]: validates and reads the source backup first, keeps the
+/// current target as a new backup (so the restore is reversible), writes the
+/// restored bytes, and rotates only at the end.
+///
+/// BUG-4: the source backup is read into memory before any rotation and is
+/// excluded from rotation, so it can never be deleted out from under the
+/// restore (e.g. when it is the oldest of four backups).
 Future<void> restore(BackupEntry entry) async {
+  final source = File(entry.bakPath);
+  if (!source.existsSync()) {
+    throw FileSystemException('backup file not found', entry.bakPath);
+  }
+  // Read before touching any backup file: once captured, rotation cannot
+  // invalidate the restore even if the source matches the rotation threshold.
+  final bytes = await source.readAsBytes();
+
   final target = File(entry.target);
   final ts = DateTime.now()
       .toIso8601String()
@@ -62,10 +75,10 @@ Future<void> restore(BackupEntry entry) async {
       .substring(0, 14);
   if (target.existsSync()) {
     await target.copy('${entry.target}.bak.$ts');
-    limitBackups(entry.target);
   }
-  await File(entry.bakPath).copy(entry.target);
-  limitBackups(entry.target);
+  await target.writeAsBytes(bytes);
+  // Rotate last, preserving the backup we just restored from.
+  limitBackups(entry.target, excludePath: entry.bakPath);
 }
 
 /// Deletes the backup file referenced by [entry].

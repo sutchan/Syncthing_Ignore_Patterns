@@ -8,6 +8,7 @@ library;
 
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'http_client.dart';
@@ -42,9 +43,17 @@ Future<void> launchUpdater(String scriptPath) async {
   );
 }
 
-/// Streams [uri] into [destination]; throws on non-200, oversized or non-zip
-/// payloads.
-Future<void> downloadReleaseZip(
+/// Fetches the publisher's checksum sidecar for [version].
+///
+/// Returns `null` when the asset is missing/unparseable so callers can fall
+/// back to the zip magic check; the sidecar is intentionally tiny (≤512 B).
+typedef ReleaseChecksumFetcher = Future<String?> Function(String version);
+
+/// Downloads [uri] into [destination] and returns its lowercase SHA256.
+///
+/// Throws on non-200, oversized or non-zip payloads. The digest is computed
+/// incrementally while streaming so a 200 MiB archive is never held in memory.
+Future<String> downloadReleaseZip(
   Uri uri,
   File destination, {
   Duration timeout = const Duration(seconds: 15),
@@ -62,6 +71,8 @@ Future<void> downloadReleaseZip(
   final head = <int>[];
   var received = 0;
   final sink = destination.openWrite();
+  final digestSink = _StringSink();
+  final hashSink = sha256.startChunkedConversion(digestSink);
   try {
     await for (final chunk in response.timeout(timeout)) {
       received += chunk.length;
@@ -71,11 +82,13 @@ Future<void> downloadReleaseZip(
       if (head.length < zipMagic.length) {
         head.addAll(chunk.take(zipMagic.length - head.length));
       }
+      hashSink.add(chunk);
       sink.add(chunk);
       onProgress?.call(received, total);
     }
   } finally {
     await sink.close();
+    await hashSink.close();
   }
   if (!looksLikeZip(head)) {
     try {
@@ -85,6 +98,18 @@ Future<void> downloadReleaseZip(
     }
     throw const HttpException('downloaded file is not a zip archive');
   }
+  return (hashSink.sink as _StringSink).digest;
+}
+
+/// Minimal [Sink] that collects the final hex digest from `crypto`.
+class _StringSink implements Sink<Digest> {
+  String digest = '';
+
+  @override
+  void add(Digest data) => digest = data.toString();
+
+  @override
+  void close() {}
 }
 
 /// Stages and runs the updater for a downloaded release.

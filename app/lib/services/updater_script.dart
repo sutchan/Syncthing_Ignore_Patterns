@@ -30,20 +30,60 @@ bool looksLikeZip(List<int> bytes) {
   return true;
 }
 
+/// Sidecar file URL carrying the publisher's SHA256 for [version]'s archive.
+String releaseChecksumUrl(String version) =>
+    '${releaseAssetUrl(version)}.sha256';
+
+/// `true` when [value] is a 64-character hex SHA256 digest.
+bool isSha256Hex(String value) =>
+    RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(value.trim());
+
+/// Extracts the SHA256 digest from a checksum sidecar (first 64-hex token).
+/// Returns `null` when absent or malformed; never trusts surrounding text.
+String? parseSha256Checksum(String text) {
+  final match = RegExp(r'\b[0-9a-fA-F]{64}\b').firstMatch(text);
+  return match == null ? null : match.group(0)!.toLowerCase();
+}
+
 /// Quotes [value] as a single-quoted PowerShell literal.
 String psQuote(String value) => "'${value.replaceAll("'", "''")}'";
 
+/// PowerShell guard: rejects entries that escape [dest] before extraction.
+///
+/// Blocks absolute paths, drive-qualified names, `..` segments and any entry
+/// whose resolved target is not under the destination (zip-slip).
+const String zipSlipGuard = r'''
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+  try {
+    $destRoot = [IO.Path]::GetFullPath($dest).TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar
+    foreach ($entry in $archive.Entries) {
+      $name = $entry.FullName
+      if ([string]::IsNullOrWhiteSpace($name) -or $name.StartsWith('/') -or $name.StartsWith('\') -or $name -match '^[A-Za-z]:') { throw "unsafe zip entry: $name" }
+      if (($name -split '[/\\]') -contains '..') { throw "unsafe zip entry: $name" }
+      $resolved = [IO.Path]::GetFullPath([IO.Path]::Combine($dest, $name))
+      if (-not $resolved.StartsWith($destRoot, [StringComparison]::OrdinalIgnoreCase)) { throw "zip slip blocked: $name" }
+    }
+  } finally { $archive.Dispose() }
+''';
+
 /// Builds the PowerShell updater script for [pid].
 ///
-/// It waits for the process to exit (at most 120 s), expands [zipPath] over
-/// [appDirectory], relaunches [exePath] and removes the archive and itself.
+/// It waits for the process to exit (at most 120 s), verifies the archive's
+/// SHA256 when [expectedSha256] is supplied, checks every zip entry for
+/// zip-slip, expands [zipPath] over [appDirectory], relaunches [exePath] and
+/// removes the archive and itself.
 String buildUpdaterScript({
   required int pid,
   required String zipPath,
   required String appDirectory,
   required String exePath,
+  String? expectedSha256,
 }) {
   final log = p.join(appDirectory, 'update.log');
+  final checksum = expectedSha256 != null && isSha256Hex(expectedSha256)
+      ? expectedSha256.trim().toLowerCase()
+      : null;
   return <String>[
     "\$ErrorActionPreference = 'Stop'",
     '\$targetPid = $pid',
@@ -63,6 +103,14 @@ String buildUpdaterScript({
     '    Start-Sleep -Milliseconds 300',
     '  }',
     '  Start-Sleep -Milliseconds 500',
+    if (checksum != null) ...[
+      '  Write-UpdateLog "verifying archive SHA256"',
+      '  \$actual = (Get-FileHash -LiteralPath \$zip -Algorithm SHA256).Hash'
+          '.ToLowerInvariant()',
+      "  if (\$actual -ne ${psQuote(checksum)}) { throw 'archive SHA256 mismatch' }",
+    ],
+    '  Write-UpdateLog "validating zip entries"',
+    ...zipSlipGuard.trim().split('\n'),
     '  Write-UpdateLog "expanding \$zip into \$dest"',
     '  Expand-Archive -LiteralPath \$zip -DestinationPath \$dest -Force',
     '  Write-UpdateLog "relaunching \$exe"',

@@ -46,15 +46,34 @@ mixin ApplyFlow on ChangeNotifier,
     }
   }
 
+  /// Applies rules with a single guaranteed teardown.
+  ///
+  /// BUG-1: every early exit used to call [finish] itself, so any exception
+  /// thrown after those exits (manifest rewrite / compliance refresh) left
+  /// `isBusy` permanently `true`. The body now runs inside `try/finally` and
+  /// all early exits simply return; [finish] happens exactly once here.
   Future<void> apply() async {
     begin();
+    try {
+      await _applyBody();
+    } on Object catch (e) {
+      // Unexpected failure: surface it on the status line (PROP-16) and log it.
+      status = loc.t('failed');
+      summary = loc.t('failedSummary', [e.toString()]);
+      log('${loc.t('failed')}: $e', 'error');
+    } finally {
+      finish();
+    }
+  }
+
+  /// The actual apply steps; teardown is owned by [apply].
+  Future<void> _applyBody() async {
     status = loc.t('statusPrep');
     notifyListeners();
 
     if (!File(manifestPath).existsSync()) {
       status = loc.t('failed');
       summary = loc.t('failedSummary', [loc.t('noManifest')]);
-      finish();
       log(loc.t('noManifest'), 'error');
       return;
     }
@@ -65,7 +84,6 @@ mixin ApplyFlow on ChangeNotifier,
     } on Exception catch (e) {
       status = loc.t('failed');
       summary = loc.t('failedSummary', [e.toString()]);
-      finish();
       log(e.toString(), 'error');
       return;
     }
@@ -83,7 +101,6 @@ mixin ApplyFlow on ChangeNotifier,
         status = loc.t('failed');
         summary = loc.t('failedSummary',
             [loc.t('manifestParseFailed', [manifestPath])]);
-        finish();
         log(loc.t('manifestParseFailed', [manifestPath]), 'error');
         return;
       }
@@ -92,14 +109,12 @@ mixin ApplyFlow on ChangeNotifier,
       status = loc.t('failed');
       summary = loc.t('failedSummary',
           [loc.t('manifestParseFailed', [manifestPath])]);
-      finish();
       log(loc.t('manifestParseFailed', [manifestPath]), 'error');
       return;
     }
     if (manifest.files.isEmpty) {
       status = loc.t('failed');
       summary = loc.t('failedSummary', [loc.t('noManifest')]);
-      finish();
       log(loc.t('noManifest'), 'error');
       return;
     }
@@ -122,11 +137,22 @@ mixin ApplyFlow on ChangeNotifier,
       status = loc.t('failed');
       summary = loc.t('failedSummary', [e.toString()]);
       log('${loc.t('failed')}: $e', 'error');
-      finish();
       return;
     }
 
-    if (!preview && (result.replaced > 0 || result.errors > 0)) {
+    // BUG-2: a stopped run must not write anything else — check cancellation
+    // before the manifest rewrite so "stop" really means no further writes.
+    if (result.cancelled) {
+      summary = loc.t('statusApplyDone', [result.replaced, elapsed()]);
+      status = loc.t('statusStopped');
+      log(loc.t('stopped'), 'warn');
+      return;
+    }
+
+    // BUG-2: stale paths are only cleaned in force mode (spec REQ-2). The
+    // rewrite therefore runs only when force actually cleaned something;
+    // `result.cleaned` is incremented exclusively by applier's force branch.
+    if (!preview && force && result.cleaned > 0) {
       // Re-write the manifest dropping paths that no longer exist. `exists()`
       // is awaited so a large manifest does not block the UI thread.
       final kept = <StignoreRecord>[];
@@ -143,14 +169,6 @@ mixin ApplyFlow on ChangeNotifier,
           const JsonEncoder.withIndent('  ').convert(updated.toJson()));
     }
 
-    if (result.cancelled) {
-      summary = loc.t('statusApplyDone', [result.replaced, elapsed()]);
-      status = loc.t('statusStopped');
-      log(loc.t('stopped'), 'warn');
-      finish();
-      return;
-    }
-
     summary = loc.t('statusApplyDone', [result.replaced, elapsed()]);
     status = loc.t('applyDone');
     log(loc.t('applyDone'), 'info');
@@ -159,6 +177,5 @@ mixin ApplyFlow on ChangeNotifier,
       // just written (a successful apply should show "all compliant").
       await refreshCompliance();
     }
-    finish();
   }
 }

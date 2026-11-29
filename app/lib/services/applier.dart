@@ -49,8 +49,11 @@ class ApplyResult {
 }
 
 /// Keeps at most [keep] newest `<base>.bak.*` files, deleting older extras.
+///
+/// [excludePath] marks one backup that must survive rotation (e.g. the source
+/// of an in-progress restore); it is never deleted, even when it is the oldest.
 /// Returns the number of files removed.
-int limitBackups(String base, {int keep = 3}) {
+int limitBackups(String base, {int keep = 3, String? excludePath}) {
   final file = File(base);
   final parent = file.parent;
   if (!parent.existsSync()) return 0;
@@ -59,6 +62,7 @@ int limitBackups(String base, {int keep = 3}) {
       .listSync()
       .whereType<File>()
       .where((f) => f.uri.pathSegments.last.startsWith('$lastName.bak.'))
+      .where((f) => f.path != excludePath)
       .toList()
     ..sort((a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()));
 
@@ -132,18 +136,21 @@ Future<ApplyResult> applyRules({
       continue;
     }
 
-    final targetHash = sha256OfString(await target.readAsString());
-    if (targetHash == sourceHash) {
-      log('skippedSame::${rec.path}', 'muted');
-      identicalCount++;
-      continue;
-    }
-
-    final isSourceItself =
-        sourceCanonical == target.absolute.resolveSymbolicLinksSyncSafe();
-    if (whatIf) continue;
-
+    // BUG-3: reading/decoding a single bad file (invalid UTF-8, locked file,
+    // permission denied) must not abort the whole batch. Keep the read inside
+    // the per-file guard so one failure is counted and the loop continues.
     try {
+      final targetHash = sha256OfString(await target.readAsString());
+      if (targetHash == sourceHash) {
+        log('skippedSame::${rec.path}', 'muted');
+        identicalCount++;
+        continue;
+      }
+
+      final isSourceItself =
+          sourceCanonical == target.absolute.resolveSymbolicLinksSyncSafe();
+      if (whatIf) continue;
+
       if (backup && !isSourceItself) {
         final bak = '${rec.path}.bak.$timestamp';
         await target.copy(bak);
@@ -156,7 +163,8 @@ Future<ApplyResult> applyRules({
       await target.writeAsString(sourceContent);
       log('wroteTarget::${rec.path}', 'info');
       replaced++;
-    } on FileSystemException catch (e) {
+    } on Object catch (e) {
+      // Covers FileSystemException plus FormatException from a bad encoding.
       log('errorWriting::${rec.path}::$e', 'error');
       errors++;
     }
