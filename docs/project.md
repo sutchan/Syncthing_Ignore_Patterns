@@ -65,7 +65,7 @@ SyncthingIgnorePatterns/
 │   ├── windows/runner/resources/app_icon.ico   # Windows 应用图标（品牌资产，见 §10）
 │   ├── assets/.stignore      # 标准规则集（运行时 rootBundle 加载）
 │   ├── tool/                 # 性能基准脚本（perf_benchmark.dart，v1.33.1）
-│   └── test/                 # 29 个单元测试文件（按 lib/ 分层为 models/services/state/ui）+ 2 个集成测试文件；CI 强制行覆盖率 ≥80%（实测 80.39%，1357/1688）
+│   └── test/                 # 29 个单元测试文件（按 lib/ 分层为 models/services/state/ui）+ 2 个集成测试文件；CI 强制行覆盖率 ≥80%（实测 80.40%，1358/1689）
 ├── README.md                 # 中文文档
 ├── README_EN.md              # 英文文档
 ├── CHANGELOG.md              # 独立变更日志（Keep a Changelog 风格）
@@ -584,7 +584,7 @@ flutter build windows --release --tree-shake-icons        # 产物：build/windo
 `app_paths_test`、`app_update_test`、`app_update_state_test`、`file_drop_test`、`version_util_test`、
 `update_installer_test`、`perf_layout_bench_test`（首帧构建计数，兼性能回归守卫，v1.28.1）
 与 `widget_test`（应用壳 + 设置对话框 + 选项 + Apply 确认框 + 关于对话框）
-共 **29 个单元测试文件 + 2 个集成测试文件（31 个）**，本地离线 `flutter test` **125/125 全部通过**（含 v1.32.1 修复的语言切换用例、v1.32.2 修复的 `ResultsListSliver` 崩溃）。行覆盖率实测 **80.39%（1357/1688）**，满足 CI **≥80%** 门禁（旧值 81.69%/1285/1573 与 85.20%/956/1122 均为历史口径，代码量增长后已失效，以本节实测为准）。CI `build-windows` 强制
+共 **29 个单元测试文件 + 2 个集成测试文件（31 个）**，本地离线 `flutter test` **126/126 全部通过**（含 v1.32.1 修复的语言切换用例、v1.32.2 修复的 `ResultsListSliver` 崩溃）。行覆盖率实测 **80.40%（1358/1689）**，满足 CI **≥80%** 门禁（旧值 81.69%/1285/1573 与 85.20%/956/1122 均为历史口径，代码量增长后已失效，以本节实测为准）。CI `build-windows` 强制
 **≥80%** 门禁（`Coverage check (>= 80% lines)`）。生成 LCOV：
 
 ```bash

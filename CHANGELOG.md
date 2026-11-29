@@ -17,7 +17,7 @@
 ### 杂项
 - docs: 迁移已完成任务至 `docs/tasks-done.md`；`docs/tasks.md` 仅维护未完成项，标注 2026-11-29 更新时间戳；BUG-1~5 修复条目完整归档
 - chore: 同步版本至 v1.33.1（VERSION / pubspec `1.33.1+6` / `AppState.version` / `manifest.dart` 示例 / README 中英徽章 / project.md / tasks.md / spec.md）
-- test: 新增 9 项回归用例；`flutter analyze` 零告警、`flutter test` 125/125 通过、行覆盖率 80.39%（1357/1688）满足 ≥80% 门禁
+- test: 新增 10 项回归用例；`flutter analyze` 零告警、`flutter test` 126/126 通过、行覆盖率 80.40%（1358/1689）满足 ≥80% 门禁
 
 ---
 

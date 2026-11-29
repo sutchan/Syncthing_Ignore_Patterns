@@ -30,7 +30,7 @@
 - **BUG-5（P1 · 更新归档无完整性校验 · ✅ 已修复 v1.33.1；2026-11-29 由 P2 上调）**
   - 现状：`services/updater_script.dart:67` 的 `Expand-Archive -Force` 覆盖应用目录，下载仅校验 zip 魔数与大小上限，无 SHA256/签名与 zip-slip 显式防护。
   - 建议：校验发布方 SHA256 并检查条目路径。
-  - 修复：① CI 发布 `<archive>.zip.sha256` sidecar（`ci.yml` release 作业）；② 客户端 `fetchReleaseChecksum` 拉取并用 `sha256OfFile` 流式比对，不符即删除归档并中止安装，PowerShell 助手脚本再次 `Get-FileHash` 复核；③ `zipSlipGuard` 用 .NET `ZipFile.OpenRead` 枚举条目，拒绝绝对路径 / 盘符 / `..` / 越界解析路径后再解压。回归用例：`checksum helpers parse only valid SHA256 digests`、`buildUpdaterScript verifies SHA256 and guards against zip-slip`、`UpdateInstaller aborts on a publisher SHA256 mismatch`、`UpdateInstaller installs when publisher SHA256 matches`。
+  - 修复：① CI 发布 `<archive>.zip.sha256` sidecar（`ci.yml` release 作业）；② 客户端 `fetchReleaseChecksum` 拉取并用 `sha256OfFile` 流式比对，不符即删除归档并中止安装，PowerShell 助手脚本再次 `Get-FileHash` 复核；③ `zipSlipGuard` 用 .NET `ZipFile.OpenRead` 枚举条目，拒绝绝对路径 / 盘符 / `..` / 越界解析路径后再解压。回归用例：`checksum helpers parse only valid SHA256 digests`、`buildUpdaterScript verifies SHA256 and guards against zip-slip`、`verifyArchive accepts a matching digest and rejects a mismatch`、`UpdateInstaller aborts on a publisher SHA256 mismatch`、`UpdateInstaller installs when publisher SHA256 matches`。
 
 ## 原始需求（REQ-1 ~ REQ-10 · 全部完成）
 
