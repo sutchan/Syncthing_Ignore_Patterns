@@ -49,11 +49,12 @@ Future<void> launchUpdater(String scriptPath) async {
 /// back to the zip magic check; the sidecar is intentionally tiny (≤512 B).
 typedef ReleaseChecksumFetcher = Future<String?> Function(String version);
 
-/// Downloads [uri] into [destination] and returns its lowercase SHA256.
-///
-/// Throws on non-200, oversized or non-zip payloads. The digest is computed
-/// incrementally while streaming so a 200 MiB archive is never held in memory.
-Future<String> downloadReleaseZip(
+/// Largest checksum sidecar accepted; a real sidecar is well under 1 KiB.
+const int maxChecksumBytes = 512;
+
+/// Streams [uri] into [destination]; throws on non-200, oversized or non-zip
+/// payloads.
+Future<void> downloadReleaseZip(
   Uri uri,
   File destination, {
   Duration timeout = const Duration(seconds: 15),
@@ -71,8 +72,6 @@ Future<String> downloadReleaseZip(
   final head = <int>[];
   var received = 0;
   final sink = destination.openWrite();
-  final digestSink = _StringSink();
-  final hashSink = sha256.startChunkedConversion(digestSink);
   try {
     await for (final chunk in response.timeout(timeout)) {
       received += chunk.length;
@@ -82,13 +81,11 @@ Future<String> downloadReleaseZip(
       if (head.length < zipMagic.length) {
         head.addAll(chunk.take(zipMagic.length - head.length));
       }
-      hashSink.add(chunk);
       sink.add(chunk);
       onProgress?.call(received, total);
     }
   } finally {
     await sink.close();
-    await hashSink.close();
   }
   if (!looksLikeZip(head)) {
     try {
@@ -98,11 +95,44 @@ Future<String> downloadReleaseZip(
     }
     throw const HttpException('downloaded file is not a zip archive');
   }
-  return (hashSink.sink as _StringSink).digest;
+}
+
+/// Fetches and parses the publisher's `.sha256` sidecar for [version].
+///
+/// Returns `null` for missing/oversized/malformed sidecars (legacy releases
+/// predate the sidecar), so callers can fall back to the zip magic check.
+Future<String?> fetchReleaseChecksum(
+  String version, {
+  Duration timeout = const Duration(seconds: 15),
+}) async {
+  if (!isValidVersion(version)) return null;
+  final uri = Uri.parse(releaseChecksumUrl(version));
+  final client = sharedHttpClient(connectionTimeout: timeout);
+  final request = await client.getUrl(uri).timeout(timeout);
+  request.headers.set(HttpHeaders.userAgentHeader, 'SyncthingIgnoreGUI');
+  final response = await request.close().timeout(timeout);
+  if (response.statusCode != HttpStatus.ok) return null;
+  final bytes = <int>[];
+  await for (final chunk in response.timeout(timeout)) {
+    bytes.addAll(chunk);
+    if (bytes.length > maxChecksumBytes) return null;
+  }
+  return parseSha256Checksum(String.fromCharCodes(bytes));
+}
+
+/// Computes the lowercase SHA256 of [file] without loading it all into memory.
+Future<String> sha256OfFile(File file) async {
+  final digestSink = _DigestSink();
+  final hashSink = sha256.startChunkedConversion(digestSink);
+  await for (final chunk in file.openRead()) {
+    hashSink.add(chunk);
+  }
+  hashSink.close();
+  return digestSink.digest;
 }
 
 /// Minimal [Sink] that collects the final hex digest from `crypto`.
-class _StringSink implements Sink<Digest> {
+class _DigestSink implements Sink<Digest> {
   String digest = '';
 
   @override
@@ -123,17 +153,23 @@ class UpdateInstaller {
     UpdateLauncher? launcher,
     void Function(int code)? exitApp,
     String? executablePath,
+    ReleaseChecksumFetcher? checksumFetcher,
   })  : _staging = stagingDirectory ?? Directory.systemTemp,
         _downloader = downloader ?? _defaultDownload,
         _launcher = launcher ?? launchUpdater,
         _exitApp = exitApp ?? exit,
-        _executable = executablePath ?? Platform.resolvedExecutable;
+        _executable = executablePath ?? Platform.resolvedExecutable,
+        // The real network path verifies by default; tests that inject a fake
+        // downloader can inject a fake fetcher (or leave it disabled).
+        _checksumFetcher = checksumFetcher ??
+            (downloader == null ? fetchReleaseChecksum : null);
 
   final Directory _staging;
   final ReleaseDownloader _downloader;
   final UpdateLauncher _launcher;
   final void Function(int) _exitApp;
   final String _executable;
+  final ReleaseChecksumFetcher? _checksumFetcher;
 
   static Future<void> _defaultDownload(Uri uri, File destination) =>
       downloadReleaseZip(uri, destination);
@@ -157,6 +193,31 @@ class UpdateInstaller {
     if (await zip.exists()) await zip.delete();
     await _downloader(Uri.parse(releaseAssetUrl(version)), zip);
 
+    // BUG-5: verify the downloaded bytes against the publisher's SHA256
+    // sidecar before any script touches the application directory. A missing
+    // sidecar is tolerated for legacy releases but is logged in the script
+    // path as an unchecked archive; a mismatch always aborts the install.
+    String? expectedSha256;
+    final fetcher = _checksumFetcher;
+    if (fetcher != null) {
+      expectedSha256 = await fetcher(version);
+      if (expectedSha256 != null) {
+        if (!isSha256Hex(expectedSha256)) {
+          throw const HttpException('invalid publisher SHA256 checksum');
+        }
+        expectedSha256 = expectedSha256.trim().toLowerCase();
+        final actual = await sha256OfFile(zip);
+        if (actual != expectedSha256) {
+          try {
+            await zip.delete();
+          } on Exception {
+            // best effort
+          }
+          throw const HttpException('archive SHA256 mismatch');
+        }
+      }
+    }
+
     final script = File(
         p.join(_staging.path, 'SyncthingIgnoreGUI-update-$version.ps1'));
     await script.writeAsString(
@@ -165,6 +226,7 @@ class UpdateInstaller {
         zipPath: zip.path,
         appDirectory: appDirectory,
         exePath: _executable,
+        expectedSha256: expectedSha256,
       ),
       flush: true,
     );

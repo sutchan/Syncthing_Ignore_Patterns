@@ -51,6 +51,39 @@ void main() {
     expect(baks, 2);
   });
 
+  test('restore preserves the source backup when rotation would evict it',
+      () async {
+    final target = File(p.join(tmp.path, 'a.stignore'))..writeAsStringSync('live');
+    final source = File(p.join(tmp.path, 'a.stignore.bak.20240101000000'))
+      ..writeAsStringSync('restored');
+    // Two extra, newer backups push the source into the rotation range.
+    for (final ts in ['20240102000000', '20240103000000', '20240104000000']) {
+      File(p.join(tmp.path, 'a.stignore.bak.$ts')).writeAsStringSync('other');
+    }
+    final entry = BackupEntry(
+      target: target.path,
+      bakPath: source.path,
+      modified: DateTime.now(),
+    );
+
+    await restore(entry);
+
+    expect(target.readAsStringSync(), 'restored');
+    expect(source.existsSync(), isTrue);
+    expect(source.readAsStringSync(), 'restored');
+  });
+
+  test('restore rejects a missing source backup', () async {
+    final target = File(p.join(tmp.path, 'a.stignore'))..writeAsStringSync('live');
+    final entry = BackupEntry(
+      target: target.path,
+      bakPath: p.join(tmp.path, 'a.stignore.bak.missing'),
+      modified: DateTime.now(),
+    );
+    await expectLater(restore(entry), throwsA(isA<FileSystemException>()));
+    expect(target.readAsStringSync(), 'live');
+  });
+
   test('deleteEntry removes the backup file', () async {
     final target = File(p.join(tmp.path, 'a.stignore'))..writeAsStringSync('x');
     final bakFile = File(p.join(tmp.path, 'a.stignore.bak.20240101000000'))

@@ -22,6 +22,21 @@ class _MismatchedRulesetStore extends RulesetStore {
   Future<String?> read() async => effectiveContent;
 }
 
+/// Returns the rules once (for apply) then throws (for compliance refresh).
+class _FailingOnSecondReadStore extends RulesetStore {
+  _FailingOnSecondReadStore(String? directory, this.content)
+      : super(directory: directory);
+
+  final String content;
+  int _reads = 0;
+
+  @override
+  Future<String?> read() async {
+    if (_reads++ > 0) throw StateError('simulated compliance failure');
+    return content;
+  }
+}
+
 void main() {
   const rules = '//Version: 1.0.0\nRULE-A\nRULE-B\n';
   late Directory tmp;
@@ -107,6 +122,39 @@ void main() {
         .where((f) => f.path.contains('.bak.'))
         .toList();
     expect(backups, isEmpty);
+  });
+
+  test('apply releases the busy flag when compliance refresh throws', () async {
+    final target = File(p.join(tmp.path, 'a.stignore'))..writeAsStringSync('OLD');
+    // The store succeeds for the apply's first read, then throws on the
+    // second read made by refreshCompliance after the write.
+    final store = _FailingOnSecondReadStore(tmp.path, rules);
+    final state = AppState(
+      settingsStore: SettingsStore(directory: tmp.path),
+      rulesetStore: store,
+      rulesetBundled: () async => rules,
+    );
+    state.manifestPath = writeManifest([target.path]);
+    state.setBackup(false);
+
+    await state.apply();
+
+    expect(state.isBusy, isFalse);
+    expect(state.status.toLowerCase(), contains('failed'));
+    expect(state.logs.any((e) => e.level == 'error'), isTrue);
+  });
+
+  test('apply never rewrites the manifest without force', () async {
+    final target = File(p.join(tmp.path, 'a.stignore'))..writeAsStringSync('OLD');
+    final state = newState();
+    state.manifestPath = writeManifest([target.path, p.join(tmp.path, 'gone')]);
+    state.setBackup(false);
+    final manifestPath = state.manifestPath;
+    final before = File(manifestPath).readAsStringSync();
+
+    await state.apply();
+
+    expect(File(manifestPath).readAsStringSync(), before);
   });
 
   test('apply reports a missing manifest', () async {

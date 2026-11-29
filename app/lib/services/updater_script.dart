@@ -42,8 +42,14 @@ bool isSha256Hex(String value) =>
 /// Returns `null` when absent or malformed; never trusts surrounding text.
 String? parseSha256Checksum(String text) {
   final match = RegExp(r'\b[0-9a-fA-F]{64}\b').firstMatch(text);
-  return match == null ? null : match.group(0)!.toLowerCase();
+  return match?.group(0)?.toLowerCase();
 }
+
+/// Extracts the publisher SHA256 from a checksum sidecar body.
+///
+/// Accepts the common `<digest>  <filename>` format and a bare digest; returns
+/// `null` when no 64-hex token is present.
+String? sha256FromChecksumBody(String body) => parseSha256Checksum(body);
 
 /// Quotes [value] as a single-quoted PowerShell literal.
 String psQuote(String value) => "'${value.replaceAll("'", "''")}'";

@@ -445,12 +445,15 @@ jobs:
           if ($out.Count -eq 0) { $out.Add("(CHANGELOG.md 中未找到 v$ver 小节)") }
           Set-Content -Path release_notes.md -Value ($header + ($out -join "`n")) -Encoding utf8
           Write-Host "Extracted $($out.Count) lines for v$ver"
-      - name: Append checksums to release notes
+      - name: Publish SHA256 sidecar for in-app updater
         shell: pwsh
         run: |
-          # 为发布归档附 SHA256 校验和，便于用户校验产物完整性（透明、可复现）
+          # 应用内一键更新下载归档后须比对发布方 SHA256：
+          # 生成 `<archive>.sha256` sidecar（格式 `<hash>  <filename>`）随 Release 发布，
+          # 客户端从 releaseChecksumUrl(version) 读取；同时写入 release notes 供人工校验。
           $zip = "${{ env.APP_NAME }}-v${{ needs.version.outputs.version }}-windows-x64.zip"
-          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zip" | Set-Content -Path "$zip.sha256" -Encoding ascii
           Add-Content -Path release_notes.md -Value "`n### Checksums`n`n- SHA256: ``$hash``" -Encoding utf8
           Write-Host "SHA256: $hash"
       - name: Attest build provenance
@@ -464,6 +467,7 @@ jobs:
         with:
           files: |
             ${{ env.APP_NAME }}-v*-windows-x64.zip
+            ${{ env.APP_NAME }}-v*-windows-x64.zip.sha256
             .stignore
           body_path: release_notes.md
           generate_release_notes: false
