@@ -142,6 +142,12 @@ flowchart LR
 
 **备份轮转**：`.stignore.bak.<时间戳>` 与 `stignore-paths.json.bak.<时间戳>` 各**最多保留 3 个**，超出自动删除最旧的。
 
+### 深入阅读
+
+- [配置与接口参考](docs/project.md#11-配置与接口参考) — 安装/构建命令、`settings.json` 与 `stignore-paths.json` 字段、规则集来源优先级、MethodChannel 与 HTTP 接口、发布资产清单
+- [功能规格](docs/specs/stignore-gui-flutter/spec.md) · [项目规范](docs/project.md) · [性能基准](docs/performance.md) · [功能对账](docs/feature-comparison.md)
+- [任务清单](docs/tasks.md)（当前待办）· [已完成任务归档](docs/tasks-done.md) · [变更日志](CHANGELOG.md)
+
 ### 参与贡献
 
 - [贡献指南](.github/CONTRIBUTING.md) — 规则集编写约定、架构红线与 PR 流程

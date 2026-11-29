@@ -142,6 +142,12 @@ flowchart LR
 
 **Backup rotation**: `.stignore.bak.<timestamp>` and `stignore-paths.json.bak.<timestamp>` each keep **at most 3** copies — older ones are deleted automatically.
 
+### Further Reading
+
+- [Configuration & Interface Reference](docs/project.md#11-配置与接口参考) — install/build commands, `settings.json` and `stignore-paths.json` fields, ruleset source priority, MethodChannel and HTTP interfaces, release assets
+- [Feature Spec](docs/specs/stignore-gui-flutter/spec.md) · [Project Spec](docs/project.md) · [Performance](docs/performance.md) · [Feature Comparison](docs/feature-comparison.md)
+- [Task List](docs/tasks.md) (open items) · [Completed Tasks](docs/tasks-done.md) · [Changelog](CHANGELOG.md)
+
 ### Contributing
 
 - [Contributing Guide](.github/CONTRIBUTING.md) — ruleset conventions, architecture red lines, and PR workflow

@@ -10,7 +10,7 @@
 ## 进度状态（2026-11-29 核对）
 
 - 原始需求 REQ-1 ~ REQ-10 全部完成，无已知功能缺口；18 条评估建议（PROP-1~18）全部实现并移出，无 Backlog；5 项代码审查缺陷（BUG-1~5）已全部修复。**当前未完成任务：0 项**。完整归档见 [tasks-done.md](tasks-done.md)。
-- 健康度：`flutter analyze` 零告警；`flutter test` 全量 **126/126** 通过（本次新增 10 项 BUG-1~5 回归用例）；行覆盖率实测 **80.40%（1358/1689）**，满足 CI **≥80%** 门禁；版本三轨（Flutter `1.33.1` / PowerShell `1.18.5` / 规则集 `1.18.6`）。性能基准见 [performance.md](performance.md)。
+- 健康度：`flutter analyze` 零告警；`flutter test` 全量 **126/126** 通过（31 单元 + 2 集成文件；本次新增 10 项 BUG-1~5 回归用例）；行覆盖率实测 **80.40%（1358/1689）**，满足 CI **≥80%** 门禁；版本三轨（Flutter `1.33.1` / PowerShell `1.18.5` / 规则集 `1.18.6`）。性能基准见 [performance.md](performance.md)。
 - 2026-11-29（本次闭环）：迁移已完成任务（REQ-1~10、PROP-1~18、历史进度节点）至 `docs/tasks-done.md`；重评 BUG-1~5 优先级（BUG-5 由 P2 上调 P1——归档覆盖应用目录且缺 SHA256 / zip-slip 防护属供应链风险面）；逐项修复并即时更新状态，全部迁出至归档；同步版本至 v1.33.1 与 CI 发布 sidecar。
 - 已知非任务缺陷：`app/assets/.stignore` 打包副本为 v1.18.5/329 条，与根 `.stignore`（v1.18.6/328 条）不一致（差异仅 `//Version`/`//Updated` 头与 `**/.sync/` 一条规则）。属规则集同步事项，不纳入本清单。
 

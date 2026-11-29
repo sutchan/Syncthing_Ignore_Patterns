@@ -18,6 +18,7 @@
 - docs: 迁移已完成任务至 `docs/tasks-done.md`；`docs/tasks.md` 仅维护未完成项，标注 2026-11-29 更新时间戳；BUG-1~5 修复条目完整归档
 - chore: 同步版本至 v1.33.1（VERSION / pubspec `1.33.1+6` / `AppState.version` / `manifest.dart` 示例 / README 中英徽章 / project.md / tasks.md / spec.md）
 - test: 新增 10 项回归用例；`flutter analyze` 零告警、`flutter test` 126/126 通过、行覆盖率 80.40%（1358/1689）满足 ≥80% 门禁
+- docs（不升版本）: 新增 `docs/project.md` §11「配置与接口参考」——集中列出安装/构建命令、`settings.json`/`stignore-paths.json` 字段、规则集来源优先级、MethodChannel `syncthing_ignore_gui/drop` 与 5 个 HTTP 端点、快捷键与发布资产（含 `.zip.sha256` sidecar）；README 中英增「深入阅读」索引指向该节与任务/归档/规格文档；校准测试文件数为 31 单元 + 2 集成（BUG-1~5 回归新增 `applier_badfile_test`/`release_checksum_test`）。同步安全策略中 BUG-5 修复后的 SHA256/zip-slip 防护说明，替换原"无完整性校验短板"表述
 
 ---
 
