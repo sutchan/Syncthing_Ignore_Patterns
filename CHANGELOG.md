@@ -5,6 +5,22 @@
 
 ---
 
+## [v1.33.1] - 2026-11-29
+
+### 修复
+- fix(BUG-1): `apply()` 改 `try/finally` 统一收尾，清单重写 / 合规重算异常不再令 `isBusy` 永久锁死；未预期异常写入失败状态行 + `error` 日志
+- fix(BUG-2): 停止判定上移至任何写盘前；清单重写收紧为仅 force 且确有失效路径清理时执行，遵守「仅 force 清理失效路径」契约
+- fix(BUG-3): 目标文件读取纳入逐文件 try/catch，单个编码非法 / 被占用文件记 `errors++` 并继续，不再中断整批 Apply
+- fix(BUG-4): 备份恢复先校验并读取源备份、最后轮转，且 `limitBackups` 新增 `excludePath` 排除源备份，避免轮转误删待恢复文件
+- fix(BUG-5, P2→P1): 一键更新增加发布方 SHA256 校验（CI 发布 `.zip.sha256` sidecar，客户端流式比对 + PowerShell 助手二次复核）与 zip-slip 条目路径防护，拒绝绝对路径 / 盘符 / `..` / 越界解压
+
+### 杂项
+- docs: 迁移已完成任务至 `docs/tasks-done.md`；`docs/tasks.md` 仅维护未完成项，标注 2026-11-29 更新时间戳；BUG-1~5 修复条目完整归档
+- chore: 同步版本至 v1.33.1（VERSION / pubspec `1.33.1+6` / `AppState.version` / `manifest.dart` 示例 / README 中英徽章 / project.md / tasks.md / spec.md）
+- test: 新增 9 项回归用例；`flutter analyze` 零告警、`flutter test` 125/125 通过、行覆盖率 80.39%（1357/1688）满足 ≥80% 门禁
+
+---
+
 ## [v1.33.0] - 2026-10-01
 
 ### 新功能

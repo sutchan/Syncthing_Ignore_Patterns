@@ -7,6 +7,31 @@
 > ③ 完整里程碑与变更记录另见 `CHANGELOG.md` 与 `docs/project.md` §7。
 > 最近迁移：2026-11-29（REQ-1~10、PROP-1~18 及历史进度节点自 `docs/tasks.md` 迁入；BUG-1~5 修复完成后迁入）。
 
+## 代码审查缺陷（BUG-1 ~ BUG-5 · 2026-11-29 全部修复 v1.33.1）
+
+> 2026-11-19 代码审查发现，均为实现与既有规格 / 契约的偏差。2026-11-29 重新评估优先级（BUG-5 由 P2 上调 P1：归档解压覆盖应用目录且缺 SHA256 / zip-slip 防护，属供应链投毒风险面），逐项修复并补充回归测试后迁入本归档。
+
+- **BUG-1（P1 · Apply 异常时界面锁死 · ✅ 已修复 v1.33.1）**
+  - 现状：`state/apply_flow.dart` 的 `apply()` 缺整体 `try/finally`；清单重写（约 :142）与合规重算（约 :160）抛异常时 `finish()` 不执行，`isBusy` 永久为 `true`。
+  - 建议：主体包 `try/catch/finally`，保底 `finish()`。
+  - 修复：拆出 `_applyBody()`，由 `apply()` 以 `try/finally` 包裹并统一 `finish()`；未预期异常写失败状态行 + `error` 日志。回归用例：`apply releases the busy flag when compliance refresh throws`。
+- **BUG-2（P1 · 清单重写违背 force 契约 · ✅ 已修复 v1.33.1）**
+  - 现状：`state/apply_flow.dart:129-144` 只要非预览且发生替换/错误就重写清单剔除不存在路径，**不检查 `force`**，且发生在 `result.cancelled` 判定之前（`applier.dart:126-133` 的 force 分支仅记 `cleanedStale` 计数）。与规格「仅 force 清理失效路径」及「停止后不再写入」冲突。
+  - 建议：依 `result.cleaned`/force 判定，并将取消判定上移。
+  - 修复：`result.cancelled` 判定上移至任何写盘之前；清单重写条件收紧为 `!preview && force && result.cleaned > 0`。回归用例：`apply never rewrites the manifest without force`。
+- **BUG-3（P1 · 坏文件中断整批 Apply · ✅ 已修复 v1.33.1）**
+  - 现状：`services/applier.dart:135` 的目标文件 `readAsString()` 在 `try` 外，单个编码非法/被占用文件会冒泡终止整批。
+  - 建议：纳入逐文件 try/catch，失败记 `errors++` 并继续。
+  - 修复：读取 / 解码纳入逐文件 `try ... on Object catch`，坏文件记 `errors++` 并继续下一路径（覆盖 `FormatException` 与 `FileSystemException`）。回归用例：`applyRules counts a bad file and continues the batch`。
+- **BUG-4（P1 · 备份恢复可能删错文件 · ✅ 已修复 v1.33.1）**
+  - 现状：`services/backup_manager.dart:57-68` 先轮转备份再复制待恢复文件，若目标备份恰在轮转范围内会被先删。
+  - 建议：先校验并恢复、最后轮转，且轮转排除该备份。
+  - 修复：`restore()` 先校验源备份存在并读入内存，再备份当前目标、写回恢复内容，最后调用 `limitBackups(..., excludePath:)` 轮转并永久保留源备份；`limitBackups` 新增 `excludePath` 可选参数。回归用例：`restore preserves the source backup when rotation would evict it`、`restore rejects a missing source backup`。
+- **BUG-5（P1 · 更新归档无完整性校验 · ✅ 已修复 v1.33.1；2026-11-29 由 P2 上调）**
+  - 现状：`services/updater_script.dart:67` 的 `Expand-Archive -Force` 覆盖应用目录，下载仅校验 zip 魔数与大小上限，无 SHA256/签名与 zip-slip 显式防护。
+  - 建议：校验发布方 SHA256 并检查条目路径。
+  - 修复：① CI 发布 `<archive>.zip.sha256` sidecar（`ci.yml` release 作业）；② 客户端 `fetchReleaseChecksum` 拉取并用 `sha256OfFile` 流式比对，不符即删除归档并中止安装，PowerShell 助手脚本再次 `Get-FileHash` 复核；③ `zipSlipGuard` 用 .NET `ZipFile.OpenRead` 枚举条目，拒绝绝对路径 / 盘符 / `..` / 越界解析路径后再解压。回归用例：`checksum helpers parse only valid SHA256 digests`、`buildUpdaterScript verifies SHA256 and guards against zip-slip`、`UpdateInstaller aborts on a publisher SHA256 mismatch`、`UpdateInstaller installs when publisher SHA256 matches`。
+
 ## 原始需求（REQ-1 ~ REQ-10 · 全部完成）
 
 - 原始需求 REQ-1 ~ REQ-10 全部完成，无已知功能缺口：扫描（含映射网络盘 / UNC 路径，v1.26.0）、应用（SHA-256 比对 + 写前备份 + ≤3 轮转 + 应用阶段可停止）、中英双语 / 明暗主题、窗口几何记忆、忽略清单在线更新、应用前确认 + 扫描实时状态行、应用更新检查（含一键下载安装）、窗口拖拽填入。

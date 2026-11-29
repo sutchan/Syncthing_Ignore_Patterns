@@ -4,7 +4,7 @@
 
 > A curated, ready-to-use `.stignore` rule set: 21 categories · 328 patterns that exclude system files, caches, build artifacts, and app data.
 
-![Version](https://img.shields.io/badge/version-v1.33.0-blue)
+![Version](https://img.shields.io/badge/version-v1.33.1-blue)
 ![CI](https://github.com/sutchan/Syncthing_Ignore_Patterns/actions/workflows/ci.yml/badge.svg)
 ![Updated](https://img.shields.io/badge/updated-2026--11--19-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -21,9 +21,9 @@
 - ✅ **Bilingual docs** plus a batch-sync GUI tool
 - ✅ **Actively maintained** as the ecosystem evolves
 
-> The `Updated` date in the `.stignore` header (`2026-11-19`) is the ruleset revision date and its version is `v1.18.6`; the tool release version lives in CHANGELOG (currently `v1.33.0`). One tracks "ruleset revision", the other "tool release" — they may differ and that is expected.
+> The `Updated` date in the `.stignore` header (`2026-11-19`) is the ruleset revision date and its version is `v1.18.6`; the tool release version lives in CHANGELOG (currently `v1.33.1`). One tracks "ruleset revision", the other "tool release" — they may differ and that is expected.
 
-> **GUI tool**: the Flutter desktop build (primary implementation, v1.33.0, actively maintained) is recommended. The legacy `SyncthingIgnoreGUI.ps1` (PowerShell) is in maintenance mode for compatibility only; new features land in the Flutter build. See [docs/feature-comparison.md](docs/feature-comparison.md) for the capability matrix.
+> **GUI tool**: the Flutter desktop build (primary implementation, v1.33.1, actively maintained) is recommended. The legacy `SyncthingIgnoreGUI.ps1` (PowerShell) is in maintenance mode for compatibility only; new features land in the Flutter build. See [docs/feature-comparison.md](docs/feature-comparison.md) for the capability matrix.
 
 ### Quick Start
 
@@ -98,7 +98,7 @@ The project ships two implementations with identical behavior (scan / apply / ba
 
 > **Two-track note**: both implementations share the same `.stignore` ruleset and docs. **The Flutter edition is the primary implementation (actively evolving)**; **the PowerShell edition is a legacy maintenance track (fix-only, no new features)** for environments without Flutter.
 
-#### Option 1: Dart + Flutter Desktop (recommended, primary · v1.33.0)
+#### Option 1: Dart + Flutter Desktop (recommended, primary · v1.33.1)
 
 Located in `app/`, built into a standalone `.exe` — no PowerShell required on the target machine:
 

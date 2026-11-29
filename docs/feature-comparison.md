@@ -1,6 +1,6 @@
 # 功能对账：Flutter 主实现 vs PowerShell 遗留版（PROP-18）
 
-> 本文档为 `SyncthingIgnoreGUI`（Flutter 桌面版，主实现，当前 v1.33.0）与遗留
+> 本文档为 `SyncthingIgnoreGUI`（Flutter 桌面版，主实现，当前 v1.33.1）与遗留
 > `SyncthingIgnoreGUI.ps1`（PowerShell WinForms，维护态，v1.18.5）的能力对账。
 > 遗留版仅作兼容保留，新功能与修复均在 Flutter 版进行。
 

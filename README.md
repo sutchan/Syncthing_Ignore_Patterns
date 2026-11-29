@@ -4,7 +4,7 @@
 
 > 开箱即用的 `.stignore` 规则集：21 个分类 · 328 条规则，自动排除系统文件、缓存、构建产物与应用数据。
 
-![Version](https://img.shields.io/badge/version-v1.33.0-blue)
+![Version](https://img.shields.io/badge/version-v1.33.1-blue)
 ![CI](https://github.com/sutchan/Syncthing_Ignore_Patterns/actions/workflows/ci.yml/badge.svg)
 ![Updated](https://img.shields.io/badge/updated-2026--11--19-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -21,9 +21,9 @@
 - ✅ **中英双语文档**，附批量同步 GUI 工具
 - ✅ **持续维护**，随生态更新规则
 
-> `.stignore` 文件头 `Updated`（`2026-11-19`）是规则集修订日、版本为 `v1.18.6`；工具发布版本见 CHANGELOG（当前 `v1.33.0`）。两者分别对应"规则集修订"与"工具发布"，不同步属正常。
+> `.stignore` 文件头 `Updated`（`2026-11-19`）是规则集修订日、版本为 `v1.18.6`；工具发布版本见 CHANGELOG（当前 `v1.33.1`）。两者分别对应"规则集修订"与"工具发布"，不同步属正常。
 
-> **GUI 工具**：推荐使用 Flutter 桌面版（主实现，v1.33.0，持续维护）。遗留的 `SyncthingIgnoreGUI.ps1`（PowerShell 版）已进入维护模式，仅作兼容保留，新功能请使用 Flutter 版；能力差异详见 [docs/feature-comparison.md](docs/feature-comparison.md)。
+> **GUI 工具**：推荐使用 Flutter 桌面版（主实现，v1.33.1，持续维护）。遗留的 `SyncthingIgnoreGUI.ps1`（PowerShell 版）已进入维护模式，仅作兼容保留，新功能请使用 Flutter 版；能力差异详见 [docs/feature-comparison.md](docs/feature-comparison.md)。
 
 ### 快速开始
 
@@ -98,7 +98,7 @@
 
 > **双轨说明**：两种实现共享同一 `.stignore` 规则集与文档。**Flutter 版为主实现（持续演进）**；**PowerShell 版为遗留维护轨（仅修复性维护，不新增功能）**，适用于未安装 Flutter 的环境。
 
-#### 方案一：Dart + Flutter 桌面版（推荐，主实现 · v1.33.0）
+#### 方案一：Dart + Flutter 桌面版（推荐，主实现 · v1.33.1）
 
 位于 `app/`，构建为独立 `.exe` 分发，目标机无需安装 PowerShell：
 

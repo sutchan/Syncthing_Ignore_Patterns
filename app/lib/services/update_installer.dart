@@ -8,16 +8,17 @@ library;
 
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'http_client.dart';
+import 'release_checksum.dart';
 import 'updater_script.dart';
 import 'version_util.dart';
 
 // Re-export the pure helpers so existing importers (e.g. the updater tests)
 // keep resolving `releaseAssetUrl` / `buildUpdaterScript` / `looksLikeZip` /
-// `psQuote` from this library.
+// `psQuote` / checksum helpers from this library.
+export 'release_checksum.dart';
 export 'updater_script.dart';
 
 /// Downloads [uri] into [destination], rejecting non-zip payloads.
@@ -42,15 +43,6 @@ Future<void> launchUpdater(String scriptPath) async {
     mode: ProcessStartMode.detached,
   );
 }
-
-/// Fetches the publisher's checksum sidecar for [version].
-///
-/// Returns `null` when the asset is missing/unparseable so callers can fall
-/// back to the zip magic check; the sidecar is intentionally tiny (≤512 B).
-typedef ReleaseChecksumFetcher = Future<String?> Function(String version);
-
-/// Largest checksum sidecar accepted; a real sidecar is well under 1 KiB.
-const int maxChecksumBytes = 512;
 
 /// Streams [uri] into [destination]; throws on non-200, oversized or non-zip
 /// payloads.
@@ -95,51 +87,6 @@ Future<void> downloadReleaseZip(
     }
     throw const HttpException('downloaded file is not a zip archive');
   }
-}
-
-/// Fetches and parses the publisher's `.sha256` sidecar for [version].
-///
-/// Returns `null` for missing/oversized/malformed sidecars (legacy releases
-/// predate the sidecar), so callers can fall back to the zip magic check.
-Future<String?> fetchReleaseChecksum(
-  String version, {
-  Duration timeout = const Duration(seconds: 15),
-}) async {
-  if (!isValidVersion(version)) return null;
-  final uri = Uri.parse(releaseChecksumUrl(version));
-  final client = sharedHttpClient(connectionTimeout: timeout);
-  final request = await client.getUrl(uri).timeout(timeout);
-  request.headers.set(HttpHeaders.userAgentHeader, 'SyncthingIgnoreGUI');
-  final response = await request.close().timeout(timeout);
-  if (response.statusCode != HttpStatus.ok) return null;
-  final bytes = <int>[];
-  await for (final chunk in response.timeout(timeout)) {
-    bytes.addAll(chunk);
-    if (bytes.length > maxChecksumBytes) return null;
-  }
-  return parseSha256Checksum(String.fromCharCodes(bytes));
-}
-
-/// Computes the lowercase SHA256 of [file] without loading it all into memory.
-Future<String> sha256OfFile(File file) async {
-  final digestSink = _DigestSink();
-  final hashSink = sha256.startChunkedConversion(digestSink);
-  await for (final chunk in file.openRead()) {
-    hashSink.add(chunk);
-  }
-  hashSink.close();
-  return digestSink.digest;
-}
-
-/// Minimal [Sink] that collects the final hex digest from `crypto`.
-class _DigestSink implements Sink<Digest> {
-  String digest = '';
-
-  @override
-  void add(Digest data) => digest = data.toString();
-
-  @override
-  void close() {}
 }
 
 /// Stages and runs the updater for a downloaded release.
@@ -200,21 +147,9 @@ class UpdateInstaller {
     String? expectedSha256;
     final fetcher = _checksumFetcher;
     if (fetcher != null) {
-      expectedSha256 = await fetcher(version);
-      if (expectedSha256 != null) {
-        if (!isSha256Hex(expectedSha256)) {
-          throw const HttpException('invalid publisher SHA256 checksum');
-        }
-        expectedSha256 = expectedSha256.trim().toLowerCase();
-        final actual = await sha256OfFile(zip);
-        if (actual != expectedSha256) {
-          try {
-            await zip.delete();
-          } on Exception {
-            // best effort
-          }
-          throw const HttpException('archive SHA256 mismatch');
-        }
+      final publisherDigest = await fetcher(version);
+      if (publisherDigest != null) {
+        expectedSha256 = await verifyArchive(zip, publisherDigest);
       }
     }
 
