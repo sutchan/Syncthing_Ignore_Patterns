@@ -1,4 +1,4 @@
-<!-- SyncthingIgnorePatterns v1.33.0 -->
+<!-- SyncthingIgnorePatterns v1.33.1 -->
 
 # 安全策略
 
@@ -55,7 +55,7 @@
 
 - 扫描 / 应用全程本地进行，**不上传**扫描结果与本机路径。
 - 工具在网络上仅有三项**用户主动触发**的只读/下载行为：检查忽略规则集更新（GitHub raw）、检查应用更新（GitHub Releases API）、下载更新归档（GitHub Releases）；不会在后台静默联网或回传数据。
-- 更新归档仅校验 zip 魔数与大小上限（200 MiB），**不含发布方签名或 SHA256 校验**——这是当前已知安全短板，请仅从官方 Releases 渠道获取更新；相关风险跟踪见代码审查记录。
+- 一键更新会下载发布方 `.zip.sha256` sidecar（≤512 B），对归档做流式 SHA256 校验，并由 PowerShell 助手在解压前二次复核；同时检查归档条目路径，拒绝绝对路径 / 盘符 / `..` 越界（zip-slip）。校验不通过即删除归档并中止，绝不解压覆盖应用目录（BUG-5，v1.33.1 修复）。旧版 Release 缺 sidecar 时回退为 zip 魔数 + 200 MiB 上限校验。请仅从官方 Releases 渠道获取更新。
 - 非「强制」模式下，Apply 前会弹出确认框，避免误写大量路径。
 - 替换操作先备份，备份轮转最多保留 3 份，避免无限堆积。
 - 运行时产物 `config/stignore-paths.json`、`config.json`、`*.bak.*` 均已加入 `.gitignore`，不会被误提交。

@@ -1,4 +1,4 @@
-<!-- SyncthingIgnorePatterns v1.33.0 -->
+<!-- SyncthingIgnorePatterns v1.33.1 -->
 
 # 获取帮助
 
@@ -26,7 +26,7 @@
 
 ```powershell
 # Flutter 主实现版本（推荐，app/ 下）
-Get-Content .\VERSION                 # 如 1.33.0
+Get-Content .\VERSION                 # 如 1.33.1
 
 # PowerShell 遗留版版本（仅维护态）
 Select-String -Path .\SyncthingIgnoreGUI.ps1 -Pattern '^\$ScriptVersion'

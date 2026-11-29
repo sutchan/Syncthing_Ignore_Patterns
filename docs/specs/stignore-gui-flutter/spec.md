@@ -78,7 +78,7 @@ Dart + Flutter Windows 桌面应用，提供 `.stignore` 规则的批量扫描�
 - 入口：「关于」对话框的「检查应用更新」按钮（`ui/about_dialog.dart`）
 - 检查：`GET https://api.github.com/repos/sutchan/Syncthing_Ignore_Patterns/releases/latest`（15 s 超时、1 MiB 上限，`Accept: application/vnd.github+json`），取 `tag_name` 去掉 `v` 前缀
 - 结果：高于当前版本则提示「发现新版本 vX（当前 vY）」并提供「打开下载页」；否则提示已是最新；失败时给出原因并写入日志
-- **一键下载并安装**（v1.25.0）：校验应用目录可写 → 下载归档（zip 魔数 / 200 MiB 上限）→ 生成 PowerShell 助手脚本（等待退出 → 解压覆盖应用目录 → 重启 → 自删）→ 退出应用；失败原因写入应用目录 `update.log`
+- **一键下载并安装**（v1.25.0；v1.33.1 加固 BUG-5）：校验应用目录可写 → 下载归档（zip 魔数 / 200 MiB 上限）→ 下载发布方 `.zip.sha256` sidecar 做流式 SHA256 比对（缺 sidecar 时回退魔数校验）→ 生成 PowerShell 助手脚本（等待退出 → 二次复核 SHA256 + 拒绝绝对路径 / 盘符 / `..` 越界条目 → 解压覆盖应用目录 → 重启 → 自删）→ 退出应用；失败原因写入应用目录 `update.log`
 - 应用目录不可写时明确报错且不改动任何文件（回退为「打开下载页」手动更新）
 
 ## 非目标

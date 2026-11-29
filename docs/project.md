@@ -526,10 +526,11 @@ SyncthingIgnorePatterns/
 | `lib/services/app_paths.dart` | 共享的用户数据目录（`%APPDATA%\SyncthingIgnoreGUI`），`settings_store` 与清单缓存复用（v1.22.0） |
 | `lib/services/ruleset_store.dart` | 清单（`.stignore`）读写：来源优先级 exe 同目录 → 用户数据目录 → 内置资源；写入优先 exe 同目录、失败回退（v1.22.0） |
 | `lib/services/http_client.dart` | 进程级共享 `HttpClient` 单一实例（v1.28.0）：开启连接池复用，15 s 连接超时 / 30 s 空闲保活；规则集更新、应用更新、安装包下载共用，避免每请求重复 TCP/TLS 握手 |
+| `lib/services/release_checksum.dart` | 发布归档完整性校验（v1.33.1，BUG-5）：下载发布方 `.zip.sha256` sidecar（≤512 B）、流式计算归档 SHA256 并比对，不一致即删除归档；缺 sidecar 时回退 zip 魔数 + 大小上限；`fetchReleaseChecksum`/`sha256OfFile`/`verifyArchive` 可注入可单测 |
 | `lib/services/ruleset_update.dart` | 从仓库 raw 地址下载清单（共享 `httpClient`，15 s 超时 / 5 MiB 上限，**无新增依赖**），下载器可注入（v1.22.0；v1.28.0 起改用共享客户端） |
 | `lib/services/app_update.dart` | 从 GitHub Releases API 读取最新 `tag_name`（共享 `httpClient`，15 s 超时 / 1 MiB 上限，**无新增依赖**）；`latestTagFromReleaseJson` 纯解析可单测（v1.24.0；v1.28.0 起改用共享客户端） |
 | `lib/services/file_drop.dart` | 拖放通道 `syncthing_ignore_gui/drop`（与 `windows/runner/flutter_window.cpp` 对齐）与纯函数 `classifyDrop`（文件夹→根目录 / `.stignore`·`.json`→清单 / 其余忽略）（v1.25.0） |
-| `lib/services/update_installer.dart` | 下载更新归档（共享 `httpClient`、zip 魔数校验、200 MiB 上限）并生成/启动 PowerShell 助手脚本（等待退出 → `Expand-Archive` 覆盖 → 重启 → 自删）；下载器/启动器/退出/临时目录均可注入（v1.25.0；v1.28.0 起改用共享客户端） |
+| `lib/services/update_installer.dart` | 下载更新归档（共享 `httpClient`、zip 魔数校验、200 MiB 上限、发布方 SHA256 校验）并生成/启动 PowerShell 助手脚本（等待退出 → `Expand-Archive` 覆盖 → 重启 → 自删）；下载器/启动器/退出/临时目录均可注入（v1.25.0；v1.28.0 起改用共享客户端；v1.33.1 起接 `release_checksum` 校验并拒绝 zip-slip 条目，助手脚本二次复核 SHA256） |
 | `lib/state/app_state.dart` | 组合下列 mixin，仅保留 `version`/`appDirectory`/`stop()`/`rulesPathLabel`（v1.21.0 拆分） |
 | `lib/state/preferences_state.dart` | mixin：语言/主题/窗口几何的恢复与写盘（含窗口几何采样 Timer） |
 | `lib/state/scan_options_state.dart` | mixin：预览/强制/备份 + 扫描深度/大目录过滤阈值（改动即 `notifyListeners`） |
@@ -602,8 +603,7 @@ flutter test --coverage                 # 生成 coverage/lcov.info（含每文�
 `SyncthingIgnoreGUI.ps1`（PowerShell WinForms，v1.18.5）已转为**遗留维护态**；
 **Dart + Flutter 桌面版（v1.33.1）为主实现**，构建为独立 `.exe` 分发。两者共享同一
 `.stignore` 规则集与文档。Flutter 版相较 PowerShell 版的功能对等状态与验证边界，
-见 [开发任务清单](tasks.md)；功能与 UI 的完善建议已全部实现（PROP-1~13 于 v1.32.0 前，PROP-14~18 于 v1.33.0；详见 `CHANGELOG.md` 与 `docs/feature-comparison.md`），无剩余 Backlog
-集中维护于 [任务清单](tasks.md) 的「评估中建议（Backlog）」一节（自 `spec.md` 迁移而来）。
+见 [开发任务清单](tasks.md)；功能与 UI 的完善建议（PROP-1~18）已全部实现，代码审查缺陷（BUG-1~5）已于 v1.33.1 全部修复，当前无剩余任务、无 Backlog。已完成任务与缺陷修复详情归档于 [tasks-done.md](tasks-done.md)，版本历史见 `CHANGELOG.md`，能力对账见 `docs/feature-comparison.md`。
 
 ### 9.5 构建产物命名规范
 
@@ -690,11 +690,9 @@ Apply 使用 `effectiveRules()`（下载副本优先），日志记录在用忽�
 - 比较（`state/app_update_state.dart`）：用 `compareRulesetVersions` 与 `AppState.version` 对比；
   更高则显示「发现新版本 vX（当前 vY）」并提供「打开下载页」（跳转 Releases 页面），
   否则显示「已是最新版本」；失败时给出原因并写入日志
-- 分发：新版本由 CI 发布为 `SyncthingIgnoreGUI-vX.Y.Z-windows-x64.zip`，用户从 Releases 下载解压即可
-- **一键下载并安装**（v1.25.0，`services/update_installer.dart`）：发现新版本后「下载并安装」会
-  ① 校验应用目录可写（不可写则报错、不改动任何文件）；② 下载归档到临时目录并校验 zip 魔数
-  （200 MiB 上限）；③ 生成 PowerShell 助手脚本——等待本进程退出（≤120 s）→ `Expand-Archive`
-  覆盖应用目录 → 重启 → 自删；④ 启动脚本后退出应用。失败原因写入应用目录 `update.log`
+- 分发：新版本由 CI 发布为 `SyncthingIgnoreGUI-vX.Y.Z-windows-x64.zip` 及同名 `.zip.sha256` sidecar（供应用内更新校验）；用户从 Releases 下载解压即可
+- **一键下载并安装**（v1.25.0，`services/update_installer.dart`；v1.33.1 加固）：发现新版本后「下载并安装」会
+  ① 校验应用目录可写（不可写则报错、不改动任何文件）；② 下载归档到临时目录，校验 zip 魔数（200 MiB 上限），下载发布方 `.zip.sha256` sidecar（≤512 B）并流式比对归档 SHA256（不一致即删除归档，旧版 Release 无 sidecar 时回退魔数校验）；③ 生成 PowerShell 助手脚本——等待本进程退出（≤120 s）→ 二次复核 SHA256 + 拒绝绝对路径 / 盘符 / `..` 越界条目（zip-slip 防护）→ `Expand-Archive` 覆盖应用目录 → 重启 → 自删；④ 启动脚本后退出应用。失败原因写入应用目录 `update.log`
 - **验证边界**：原生拖放接收与替换/重启环节**无法在本机验证**（无 MSVC、不实跑 GUI），由 CI 编译 + 本地单测覆盖
 - **非目标**：Inno Setup 安装器（自动更新已覆盖；Release 资产规范仅上传归档）
 清单版本（`.stignore` 头 `//Version`）与应用版本（`VERSION`）**相互独立**。
@@ -712,3 +710,86 @@ Apply 使用 `effectiveRules()`（下载副本优先），日志记录在用忽�
   由 `runner.rc` 的 `IDI_APP_ICON` 编译进 exe）。
 - **规范**（最小尺寸 / 留白 / 禁用项 / 再生成方式）见
   [docs/assets/BRAND.md](assets/BRAND.md)。
+
+## 11. 配置与接口参考
+
+> 本节集中列出用户可编辑的数据格式与外部接口，作为安装、配置、使用与集成的统一检索入口。
+> 内部实现模块职责见 §9.1；功能行为见 `docs/specs/stignore-gui-flutter/spec.md`。
+
+### 11.1 安装与构建
+
+| 场景 | 命令 / 位置 |
+|------|-------------|
+| 直接使用（推荐） | 从 GitHub Releases 下载 `SyncthingIgnoreGUI-vX.Y.Z-windows-x64.zip`，解压后运行 `SyncthingIgnoreGUI.exe`（Windows 10/11 x64，自带 AOT 运行时与 VC++ 运行库） |
+| 从源码构建 | `cd app && flutter config --enable-windows-desktop && flutter pub get && flutter build windows --release --tree-shake-icons`；产物 `build/windows/x64/runner/Release/SyncthingIgnoreGUI.exe` |
+| 运行测试 | `cd app && flutter test`；覆盖率 `flutter test --coverage`（生成 `coverage/lcov.info`）；集成测试 `flutter test integration_test` |
+| 静态检查 | `cd app && flutter analyze`（CI `lint` 作业要求零告警） |
+| 遗留版（无 Flutter 环境） | `powershell -STA -NoProfile -File .\SyncthingIgnoreGUI.ps1`（维护态，v1.18.5） |
+
+### 11.2 用户偏好 `settings.json`
+
+位置：`%APPDATA%\SyncthingIgnoreGUI\settings.json`（非 Windows：`~/.syncthing_ignore_gui/settings.json`；见 `app_paths.dart`）。缺失或损坏时回退默认值。字段（`settings_store.dart` 的 `AppSettings`）：
+
+| 字段 | 类型 | 默认 | 说明 |
+|------|------|------|------|
+| `lang` | String | `en` | 界面语言 `en` / `zh` |
+| `dark` | bool | `false` | 深色主题 |
+| `window` | Object? | 无 | 窗口几何 `{x,y,width,height}`；仅 Windows 生效，过小或越界几何被忽略 |
+| `maxDepth` | int | `3` | 扫描深度（根为第 1 层，UI 可调 1–10） |
+| `filterLargeDirs` | bool | `true` | 是否跳过条目数超阈值的子目录 |
+| `maxFilesPerDir` | int | `100` | 大目录过滤阈值 |
+| `backup` | bool | `true` | 应用前是否备份目标文件 |
+| `bootCheckAppUpdate` | bool | `false` | 启动是否检查应用更新 |
+| `bootCheckRuleset` | bool | `false` | 启动是否检查规则集更新 |
+
+写盘经串行队列 + `flush: true`，避免语言/主题与窗口采样并发写导致旧快照覆盖。
+
+### 11.3 扫描清单 `stignore-paths.json`
+
+默认位置：`config/stignore-paths.json`（可用「浏览」或拖放改为任意路径）。UTF-8，结构（`models/manifest.dart`）：
+
+```json
+{
+  "version": "1.33.1",
+  "scannedAt": "2026-11-29T00:00:00.000Z",
+  "count": 2,
+  "roots": ["C:\\", "D:\\"],
+  "files": [
+    { "path": "...", "size": 123, "lastWriteUtc": "..", "foundAtUtc": ".." }
+  ]
+}
+```
+
+`count` 由 `files.length` 派生；字段缺失或类型错误时退化为空串/0 并跳过损坏条目，不中断扫描与应用。清单备份 `stignore-paths.json.bak.<时间戳>` 轮转保留 ≤3。
+
+### 11.4 忽略规则集来源优先级
+
+`services/ruleset_store.dart` 决定 Apply 实际使用的规则内容：
+
+1. exe 同目录 `.stignore`（构建时 CMake `POST_BUILD` 复制；在线更新优先写回此处）
+2. `%APPDATA%\SyncthingIgnoreGUI\.stignore`（应用目录不可写时的兜底）
+3. 内置资源 `assets/.stignore`（最终回退）
+
+规则集头部含 `//Version: 1.18.6` 与 `//Updated: 2026-11-19`，版本比较见 `compareRulesetVersions`。
+
+### 11.5 原生通道与网络接口
+
+| 接口 | 类型 | 位置 / 地址 | 用途 |
+|------|------|-------------|------|
+| `syncthing_ignore_gui/drop` | MethodChannel | `app/lib/services/file_drop.dart` ↔ `windows/runner/flutter_window.cpp` | Windows 资源管理器拖放；原生 `WM_DROPFILES` 转发路径列表，Dart 侧 `classifyDrop` 分类落位（文件夹→扫描根、`.stignore`/`.json`→清单路径、其余忽略） |
+| 规则集检查 | HTTP GET | `https://raw.githubusercontent.com/sutchan/Syncthing_Ignore_Patterns/main/.stignore` | 15 s 超时 / 5 MiB 上限；版本更高则写盘生效 |
+| 应用更新检查 | HTTP GET | `https://api.github.com/repos/sutchan/Syncthing_Ignore_Patterns/releases/latest` | 15 s 超时 / 1 MiB 上限，`Accept: application/vnd.github+json`；取 `tag_name` 去 `v` 前缀 |
+| 更新归档下载 | HTTP GET | `https://github.com/sutchan/Syncthing_Ignore_Patterns/releases/download/v<ver>/SyncthingIgnoreGUI-v<ver>-windows-x64.zip` | 200 MiB 上限 + 发布方 SHA256 校验 |
+| 校验和 sidecar | HTTP GET | 同上 + `.sha256` | ≤512 B，格式 `<hash>  <filename>`；缺失时回退 zip 魔数校验（旧版 Release） |
+
+以上网络请求均为**用户主动触发**（设置项 `bootCheckAppUpdate`/`bootCheckRuleset` 开启时为启动触发），共享进程级 `HttpClient`（15 s 连接超时 / 30 s 空闲保活）；扫描与应用过程不联网、不回传数据。
+
+### 11.6 快捷键与发布资产
+
+| 快捷键 | 行为 |
+|--------|------|
+| `Ctrl/Cmd + S` | 扫描 |
+| `Ctrl/Cmd + A` | 应用 |
+| `Delete` | 清空日志（文本输入聚焦时不触发） |
+
+发布资产（`SyncthingIgnoreGUI-vX.Y.Z-windows-x64.zip`）：`SyncthingIgnoreGUI.exe`、`flutter_windows.dll`、`data/`（`app.so` + `flutter_assets/`）、标准规则副本 `.stignore`、VC++ 运行库 DLL；同名 `.zip.sha256` sidecar 用于应用内更新校验；不含调试符号 (`*.pdb`/`*.exp`/`*.lib`)。
