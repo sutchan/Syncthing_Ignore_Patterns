@@ -11,6 +11,7 @@ import 'package:crypto/crypto.dart';
 import 'http_client.dart';
 import 'updater_script.dart'
     show parseSha256Checksum, releaseChecksumUrl, isSha256Hex;
+import 'version_util.dart' show isValidVersion;
 
 /// Fetches the publisher's checksum sidecar for [version].
 ///
