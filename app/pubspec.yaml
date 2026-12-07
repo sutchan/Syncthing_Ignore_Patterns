@@ -11,7 +11,7 @@ dependencies:
   flutter:
     sdk: flutter
   path: ^1.9.0
-  crypto: ^3.0.0
+  crypto: ^3.0.8
   file_picker: ^13.1.0
   win32: ^6.4.0
   provider: ^6.1.2
@@ -21,7 +21,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  coverage: ^1.10.0
+  coverage: ^1.16.2
   integration_test:
     sdk: flutter
 
